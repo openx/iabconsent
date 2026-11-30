@@ -1125,46 +1125,87 @@ func parseMspaSectionHeader(s string, maxSubSections int) (*mspaSectionHeader, e
 }
 
 // splitMspaSectionWithHeader splits a section of format {section header}.{core}[.{subsection}...] into
-// its segments, and parses and validates the section header against the expected Section ID.
-// It guarantees that segments contain exactly the core segment and the subsections listed in the header.
-// Version validation is left to the caller.
-func splitMspaSectionWithHeader(sid int, key string, sectionValue string) (*mspaSectionHeader, []string, error) {
+// its core and subsection segments, and parses the section header.
+// It guarantees that subSections contain exactly the subsections listed in the header.
+// The caller only calls it for a section starting with the expected Section ID (see mspaSectionFirstField),
+// so the Section ID is not validated again. Version validation is left to the caller.
+func splitMspaSectionWithHeader(key string, sectionValue string) (
+	header *mspaSectionHeader, core string, subSections []string, err error) {
 	var segments = strings.Split(sectionValue, ".")
 	if len(segments) < 2 {
-		return nil, nil, errors.Errorf("parse %s consent string: missing core subsection", key)
+		return nil, "", nil, errors.Errorf("parse %s consent string: missing core subsection", key)
 	}
 
 	// Subsections listed in the header are limited to the segments passed after the core subsection,
 	// so that a malformed header cannot expand into a huge list of subsection IDs.
-	var header, err = parseMspaSectionHeader(segments[0], len(segments)-2)
+	header, err = parseMspaSectionHeader(segments[0], len(segments)-2)
 	if errors.Cause(err) == errFibonacciRangeTooLong {
-		return nil, nil, errors.Errorf("parse %s section header: mismatch number of subsections: header lists more than the %d found",
+		return nil, "", nil, errors.Errorf("parse %s section header: mismatch number of subsections: header lists more than the %d found",
 			key, len(segments)-2)
 	} else if err != nil {
-		return nil, nil, errors.Wrapf(err, "parse %s section header", key)
-	}
-	if header.SectionId != sid {
-		return nil, nil, errors.Errorf("parse %s section header: section id mismatch: expected %d, got %d", key, sid, header.SectionId)
+		return nil, "", nil, errors.Wrapf(err, "parse %s section header", key)
 	}
 	if len(header.SubSections) != len(segments)-2 {
-		return nil, nil, errors.Errorf("parse %s section header: mismatch number of subsections: header lists %d, found %d",
+		return nil, "", nil, errors.Errorf("parse %s section header: mismatch number of subsections: header lists %d, found %d",
 			key, len(header.SubSections), len(segments)-2)
 	}
-	return header, segments, nil
+	return header, segments[1], segments[2:], nil
+}
+
+// mspaHeaderlessSectionVersion is the section version of sections encoded without the section header,
+// which do not encode it.
+const mspaHeaderlessSectionVersion = 1
+
+// mspaHeaderlessMaxMspaVersion is the maximal MspaVersion, the first field of the core subsection, of sections
+// encoded without the section header.
+const mspaHeaderlessMaxMspaVersion = 1
+
+// mspaSectionFirstField returns the first 6 bits of a section, which identify its format: the Section ID
+// (24 or more) for a section with a section header, or the MspaVersion (0 or 1) of the core subsection for
+// a section encoded without it. The two ranges do not overlap, so the formats cannot be confused.
+func mspaSectionFirstField(sectionValue string) (int, error) {
+	if sectionValue == "" {
+		return 0, errors.New("empty section")
+	}
+	// The first base64 character holds the first 6 bits.
+	var b, err = decodeGppSegment(sectionValue[:1])
+	if err != nil {
+		return 0, err
+	}
+	return int(b[0] >> 2), nil
+}
+
+// splitMspaHeaderlessSection splits a section encoded without the section header, in the format
+// {core}[.{subsection}], into its core and subsection segments. The single optional
+// subsection is identified by its position, so the returned header lists subSectionId for it.
+func splitMspaHeaderlessSection(sid int, key string, subSectionId int, sectionValue string) (
+	header *mspaSectionHeader, core string, subSections []string, err error) {
+	var segments = strings.Split(sectionValue, ".")
+	if len(segments) > 2 {
+		return nil, "", nil, errors.Errorf("parse %s consent string: headerless section has %d subsections, expected at most 1",
+			key, len(segments)-1)
+	}
+	header = &mspaSectionHeader{SectionId: sid, Version: mspaHeaderlessSectionVersion}
+	if len(segments) == 2 {
+		header.SubSections = []int{subSectionId}
+	}
+	return header, segments[0], segments[1:], nil
 }
 
 // mspaSubSectionParser parses a single base64 encoded subsection segment into p.
 type mspaSubSectionParser func(p *MspaParsedConsent, subSection string) error
 
-// parseMspaSubSections parses the subsections of a section which encodes its own section header.
-// Subsections appear in the string in the order listed in the section header, and each one is parsed
+// parseMspaSubSections parses the subsections of a section encoded with or without its own section header.
+// Subsections appear in the string in the order listed in the section header (for a headerless section, the
+// header built by splitMspaHeaderlessSection), and each one is parsed
 // with the parser registered for its subsection ID. Subsections without a parser are skipped.
-// segments must be validated by splitMspaSectionWithHeader.
-func parseMspaSubSections(key string, p *MspaParsedConsent, header *mspaSectionHeader, segments []string,
+// subSections must hold exactly the subsections listed in the header, as returned by
+// splitMspaSectionWithHeader or splitMspaHeaderlessSection.
+func parseMspaSubSections(key string, p *MspaParsedConsent, header *mspaSectionHeader, subSections []string,
 	parsers map[int]mspaSubSectionParser) error {
 	for i, subSectionId := range header.SubSections {
 		if parse, ok := parsers[subSectionId]; ok {
-			if err := parse(p, segments[i+2]); err != nil {
+			if err := parse(p, subSections[i]); err != nil {
 				return errors.WithMessage(err, fmt.Sprintf("parse %s subsection %d", key, subSectionId))
 			}
 		}
@@ -1199,11 +1240,13 @@ func newMspaSensitiveDataConsentsSubSectionParser(fields uint) mspaSubSectionPar
 	}
 }
 
-// mspaSectionWithHeader describes a v1 section which encodes its own section header, in the format
+// mspaOptionalHeaderSection describes a v1 section which may encode its own section header, in the format
 // {section header}.{core}[.{subsection}...]. The core subsection of all such sections is:
 // MspaVersion, MspaCoveredTransaction, MspaMode, the notices and opt-outs,
 // optionally KnownChildSensitiveDataConsents, and PersonalDataConsents.
-type mspaSectionWithHeader struct {
+// Such sections are also accepted without the section header, in the format {core}[.{subsection}],
+// as encoded by iabgpp-es; see mspaSectionFirstField.
+type mspaOptionalHeaderSection struct {
 	// key is the section's API prefix used in error messages, e.g. "usmd".
 	key string
 	// coreBits is the length in bits of the v1 core subsection, without padding.
@@ -1217,21 +1260,25 @@ type mspaSectionWithHeader struct {
 	sensitiveDataConsents uint
 	// subSectionParsers maps subsection IDs to their parsers. Subsections without a parser are skipped.
 	subSectionParsers map[int]mspaSubSectionParser
+	// headerlessSubSectionId is the ID of the single optional subsection of the section encoded without
+	// the section header: GPC for US Maryland, Sensitive Data Consents for US Indiana, Kentucky and Rhode Island.
+	headerlessSubSectionId int
 }
 
-// Specs of the sections which encode their own section header. They are package level, so that
+// Specs of the sections which may encode their own section header. They are package level, so that
 // parsers are not allocated on each parsed consent string.
 // Spec for each section can be found at:
 // https://github.com/InteractiveAdvertisingBureau/Global-Privacy-Platform/tree/main/Sections/US-States/{MD,IN,KY,RI}
 var (
-	mspaUsMdSection = mspaSectionWithHeader{
+	mspaUsMdSection = mspaOptionalHeaderSection{
 		key:      "usmd",
 		coreBits: mspaUsMdV1CoreBits,
 		subSectionParsers: map[int]mspaSubSectionParser{
 			usMdGpcSubSectionId: parseMspaGpcSubSection,
 		},
+		headerlessSubSectionId: usMdGpcSubSectionId,
 	}
-	mspaUsInSection = mspaSectionWithHeader{
+	mspaUsInSection = mspaOptionalHeaderSection{
 		key:                                "usin",
 		coreBits:                           mspaUsInV1CoreBits,
 		hasKnownChildSensitiveDataConsents: true,
@@ -1239,8 +1286,9 @@ var (
 		subSectionParsers: map[int]mspaSubSectionParser{
 			usInSensitiveDataConsentsSubSectionId: newMspaSensitiveDataConsentsSubSectionParser(mspaUsV1SensitiveDataConsents),
 		},
+		headerlessSubSectionId: usInSensitiveDataConsentsSubSectionId,
 	}
-	mspaUsKySection = mspaSectionWithHeader{
+	mspaUsKySection = mspaOptionalHeaderSection{
 		key:                                "usky",
 		coreBits:                           mspaUsKyV1CoreBits,
 		hasKnownChildSensitiveDataConsents: true,
@@ -1248,8 +1296,9 @@ var (
 		subSectionParsers: map[int]mspaSubSectionParser{
 			usKySensitiveDataConsentsSubSectionId: newMspaSensitiveDataConsentsSubSectionParser(mspaUsV1SensitiveDataConsents),
 		},
+		headerlessSubSectionId: usKySensitiveDataConsentsSubSectionId,
 	}
-	mspaUsRiSection = mspaSectionWithHeader{
+	mspaUsRiSection = mspaOptionalHeaderSection{
 		key:                                "usri",
 		coreBits:                           mspaUsRiV1CoreBits,
 		hasKnownChildSensitiveDataConsents: true,
@@ -1257,15 +1306,33 @@ var (
 		subSectionParsers: map[int]mspaSubSectionParser{
 			usRiSensitiveDataConsentsSubSectionId: newMspaSensitiveDataConsentsSubSectionParser(mspaUsV1SensitiveDataConsents),
 		},
+		headerlessSubSectionId: usRiSensitiveDataConsentsSubSectionId,
 	}
 )
 
-// parse parses a v1 section with a section header. Consistent with the other US state sections, it returns
-// a nil consent on header, decoding, version and length errors, and the partially parsed consent together
-// with the error on core field read or subsection errors.
+// parse parses a v1 section with a section header, or without it (see mspaSectionFirstField).
+// Consistent with the other US state sections, it returns a nil consent on header, decoding, version and
+// length errors, and the partially parsed consent together with the error on core field read or subsection errors.
 // It returns the GppParsedConsent interface (not *MspaParsedConsent), so that a nil result is a nil interface.
-func (s *mspaSectionWithHeader) parse(sid int, sectionValue string) (GppParsedConsent, error) {
-	var header, segments, err = splitMspaSectionWithHeader(sid, s.key, sectionValue)
+func (s *mspaOptionalHeaderSection) parse(sid int, sectionValue string) (GppParsedConsent, error) {
+	var header *mspaSectionHeader
+	var core string
+	var subSections []string
+	var first, err = mspaSectionFirstField(sectionValue)
+	if err != nil {
+		return nil, errors.Wrapf(err, "parse %s consent string", s.key)
+	}
+	switch {
+	case first == sid:
+		// Format of the GPP spec: {section header}.{core}[.{subsection}...]
+		header, core, subSections, err = splitMspaSectionWithHeader(s.key, sectionValue)
+	case first <= mspaHeaderlessMaxMspaVersion:
+		// Format of: {core}[.{subsection}]
+		header, core, subSections, err = splitMspaHeaderlessSection(sid, s.key, s.headerlessSubSectionId, sectionValue)
+	default:
+		return nil, errors.Errorf("parse %s consent string: unknown section format: first field is %d, "+
+			"expected section id %d or MspaVersion 0 to %d", s.key, first, sid, mspaHeaderlessMaxMspaVersion)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1274,12 +1341,12 @@ func (s *mspaSectionWithHeader) parse(sid int, sectionValue string) (GppParsedCo
 	}
 
 	// validate the length of the core subsection for v1
-	if !isGppBitFieldLength(segments[1], s.coreBits) {
+	if !isGppBitFieldLength(core, s.coreBits) {
 		return nil, errors.Errorf("parse %s consent string: invalid consent string length for v1", s.key)
 	}
 
 	var b []byte
-	b, err = decodeGppSegment(segments[1])
+	b, err = decodeGppSegment(core)
 	if err != nil {
 		return nil, errors.Wrapf(err, "parse %s consent string", s.key)
 	}
@@ -1303,7 +1370,7 @@ func (s *mspaSectionWithHeader) parse(sid int, sectionValue string) (GppParsedCo
 	// AdditionalDataProcessingConsent
 	p.PersonalDataConsents, _ = r.ReadMspaConsent()
 
-	err = parseMspaSubSections(s.key, p, header, segments, s.subSectionParsers)
+	err = parseMspaSubSections(s.key, p, header, subSections, s.subSectionParsers)
 	if s.sensitiveDataConsents > 0 && p.SensitiveDataProcessingConsents == nil {
 		// A new map for each consent, so that modifying one consent does not affect others.
 		p.SensitiveDataProcessingConsents = make(map[int]MspaConsent, s.sensitiveDataConsents)

@@ -320,9 +320,14 @@ func (s *MspaSuite) TestParseMSPASectionWithHeaderError(c *check.C) {
 			expected:      "parse %s consent string: missing core subsection",
 		},
 		{
+			desc:          "Empty section.",
+			consentString: "",
+			expected:      "parse %s consent string: empty section",
+		},
+		{
 			desc:          "Wrong section id.",
 			consentString: "HBAA.AQAA",
-			expected:      "parse %s section header: section id mismatch: expected %d, got 7",
+			expected:      "parse %s consent string: unknown section format: first field is 7, expected section id %d or MspaVersion 0 to 1",
 		},
 		{
 			desc:          "Wrong Version.",
@@ -332,9 +337,16 @@ func (s *MspaSuite) TestParseMSPASectionWithHeaderError(c *check.C) {
 			expected:     "parse %s consent string: unsupported version: 3",
 		},
 		{
-			desc:          "Bad header decoding.",
+			desc:          "Bad first character, which identifies the section format.",
 			consentString: "$%&*.AQAA",
-			expected:      "parse %s section header: decode section header: illegal base64 data at input byte 0",
+			expected:      "parse %s consent string: illegal base64 data at input byte 0",
+		},
+		{
+			desc:          "Bad header decoding.",
+			consentString: "%h.AQAA",
+			// Valid Section ID, followed by invalid characters.
+			mutateHeader: func(h string) string { return h[:1] + "$%&" },
+			expected:     "parse %s section header: decode section header: illegal base64 data at input byte 1",
 		},
 		{
 			desc:          "Bad core decoding.",
@@ -410,6 +422,90 @@ func (s *MspaSuite) TestParseMSPASectionWithHeaderError(c *check.C) {
 			var expected = strings.Replace(t.expected, "%s", m.key, 1)
 			expected = strings.Replace(expected, "%d", strconv.Itoa(m.sid), 1)
 			c.Check(err, check.ErrorMatches, expected)
+		}
+	}
+}
+
+// Sections encoded without the section header, in the format {core}[.{subsection}].
+func (s *MspaSuite) TestParseMSPAHeaderlessSectionError(c *check.C) {
+	var tcs = []struct {
+		desc          string
+		sid           int
+		consentString string
+		expected      string
+		// partial is whether the partially parsed consent is returned together with the error.
+		partial bool
+	}{
+		{
+			desc:          "More than one subsection.",
+			sid:           iabconsent.UsMarylandSID,
+			consentString: "BRRE.QA.QA",
+			expected:      "parse usmd consent string: headerless section has 2 subsections, expected at most 1",
+		},
+		{
+			desc:          "Core shorter than 22 bits.",
+			sid:           iabconsent.UsMarylandSID,
+			consentString: "BRR",
+			expected:      "parse usmd consent string: invalid consent string length for v1",
+		},
+		{
+			desc:          "Core longer than 22 bits padded to a whole byte.",
+			sid:           iabconsent.UsMarylandSID,
+			consentString: "BRREA.QA",
+			expected:      "parse usmd consent string: invalid consent string length for v1",
+		},
+		{
+			desc:          "Bad core decoding.",
+			sid:           iabconsent.UsIndianaSID,
+			consentString: "B$%&.AAA",
+			expected:      "parse usin consent string: illegal base64 data at input byte 1",
+		},
+		{
+			desc:          "Bad GPC subsection decoding.",
+			sid:           iabconsent.UsMarylandSID,
+			consentString: "BhWg.$%",
+			expected:      "parse usmd subsection 1: parse gpp subsection string: illegal base64 data at input byte 0",
+			partial:       true,
+		},
+		{
+			desc:          "Sensitive Data Consents subsection shorter than 16 bits.",
+			sid:           iabconsent.UsKentuckySID,
+			consentString: "BhSC.AA",
+			expected:      "parse usky subsection 1: invalid sensitive data consents subsection length",
+			partial:       true,
+		},
+		{
+			desc:          "Sensitive Data Consents subsection longer than 16 bits.",
+			sid:           iabconsent.UsRhodeIslandSID,
+			consentString: "BhSC.AAAA",
+			expected:      "parse usri subsection 1: invalid sensitive data consents subsection length",
+			partial:       true,
+		},
+		{
+			// Only a first field of 0 or 1 (MspaVersion) marks a headerless section,
+			// and only the Section ID marks a section header.
+			desc:          "First field neither a valid MspaVersion nor the Section ID.",
+			sid:           iabconsent.UsIndianaSID,
+			consentString: "ChSC.AAA",
+			expected:      "parse usin consent string: unknown section format: first field is 2, expected section id 25 or MspaVersion 0 to 1",
+		},
+		{
+			desc:          "Section ID of another section with a section header.",
+			sid:           iabconsent.UsIndianaSID,
+			consentString: "YBAA.AhWg",
+			expected:      "parse usin consent string: unknown section format: first field is 24, expected section id 25 or MspaVersion 0 to 1",
+		},
+	}
+	for _, t := range tcs {
+		c.Log(t.desc)
+
+		var p, err = iabconsent.NewMspa(t.sid, t.consentString).ParseConsent()
+		c.Check(err, check.ErrorMatches, t.expected)
+		if t.partial {
+			// Subsection errors return the partially parsed consent, like sections with a header.
+			c.Check(p, check.NotNil)
+		} else {
+			c.Check(p, check.IsNil)
 		}
 	}
 }

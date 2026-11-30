@@ -104,4 +104,19 @@ var gppParsedConsentFixtures = map[string]map[int]*iabconsent.MspaParsedConsent{
 		iabconsent.UsKentuckySID:    mspaConsentFixtures[iabconsent.UsKentuckySID]["aBABYA.BVVV.kkk"],
 		iabconsent.UsRhodeIslandSID: mspaConsentFixtures[iabconsent.UsRhodeIslandSID]["bBAA.AQAA"],
 	},
+	// Production GPP w/ headerless US Maryland MSPA, Subsection of GPC False.
+	"DBABEYA~BhWg.QA": {iabconsent.UsMarylandSID: mspaConsentFixtures[iabconsent.UsMarylandSID]["BhWg.QA"]},
+	// Production GPP w/ headerless US Indiana MSPA, Sensitive Data Consents subsection.
+	"DBABUYA~BRRB.AAA": {iabconsent.UsIndianaSID: mspaConsentFixtures[iabconsent.UsIndianaSID]["BRRB.AAA"]},
+	// Production GPP w/ headerless US Kentucky MSPA, Sensitive Data Consents subsection.
+	"DBABCYA~BhSC.AAA": {iabconsent.UsKentuckySID: mspaConsentFixtures[iabconsent.UsKentuckySID]["BhSC.AAA"]},
+	// Valid GPP w/ sections with and without the section header: headerless US Maryland and Kentucky MSPA.
+	"DBACLk7A~BVVqAAEABCA.QA~BVWSSVWA.YA~BhWg.QA~ZBABYA.BVVV.kkk~BhSC.AAA~bBAA.AQAA": {
+		iabconsent.UsNationalSID:    mspaConsentFixtures[iabconsent.UsNationalSID]["BVVqAAEABCA.QA"],
+		iabconsent.UsMinnesotaSID:   mspaConsentFixtures[iabconsent.UsMinnesotaSID]["BVWSSVWA.YA"],
+		iabconsent.UsMarylandSID:    mspaConsentFixtures[iabconsent.UsMarylandSID]["BhWg.QA"],
+		iabconsent.UsIndianaSID:     mspaConsentFixtures[iabconsent.UsIndianaSID]["ZBABYA.BVVV.kkk"],
+		iabconsent.UsKentuckySID:    mspaConsentFixtures[iabconsent.UsKentuckySID]["BhSC.AAA"],
+		iabconsent.UsRhodeIslandSID: mspaConsentFixtures[iabconsent.UsRhodeIslandSID]["bBAA.AQAA"],
+	},
 }
