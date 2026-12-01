@@ -74,4 +74,49 @@ var gppParsedConsentFixtures = map[string]map[int]*iabconsent.MspaParsedConsent{
 	"DBABAYA~BlWqqqmaqA": {iabconsent.UsNewJerseySID: mspaConsentFixtures[iabconsent.UsNewJerseySID]["BlWqqqmaqA"]},
 	// Valid GPP w/ US Tennessee MSPA, Subsection of GPC False.
 	"DBABQYA~BqqqqqqA": {iabconsent.UsTennesseeSID: mspaConsentFixtures[iabconsent.UsTennesseeSID]["BqqqqqqA"]},
+	// Valid GPP w/ US Minnesota MSPA, Subsection of GPC True.
+	"DBABIYA~BVWSSVWA.YA": {iabconsent.UsMinnesotaSID: mspaConsentFixtures[iabconsent.UsMinnesotaSID]["BVWSSVWA.YA"]},
+	// Valid GPP w/ US Minnesota MSPA padded only to a multiple of 6 bits, single character Subsection of GPC True.
+	"DBABIYA~BVWSSVW.Y": {iabconsent.UsMinnesotaSID: mspaConsentFixtures[iabconsent.UsMinnesotaSID]["BVWSSVW.Y"]},
+	// Valid GPP w/ US Maryland MSPA, Subsection of GPC True.
+	"DBABEYA~YBABYA.BVVU.YA": {iabconsent.UsMarylandSID: mspaConsentFixtures[iabconsent.UsMarylandSID]["YBABYA.BVVU.YA"]},
+	// Valid GPP w/ US Indiana MSPA, Sensitive Data Consents subsection.
+	"DBABUYA~ZBABYA.BVVV.kkk": {iabconsent.UsIndianaSID: mspaConsentFixtures[iabconsent.UsIndianaSID]["ZBABYA.BVVV.kkk"]},
+	// Valid GPP w/ US Kentucky MSPA, Sensitive Data Consents subsection.
+	"DBABCYA~aBABYA.BVVV.kkk": {iabconsent.UsKentuckySID: mspaConsentFixtures[iabconsent.UsKentuckySID]["aBABYA.BVVV.kkk"]},
+	// Valid GPP w/ US Rhode Island MSPA, Sensitive Data Consents subsection.
+	"DBABSYA~bBABYA.BVVV.kkk": {iabconsent.UsRhodeIslandSID: mspaConsentFixtures[iabconsent.UsRhodeIslandSID]["bBABYA.BVVV.kkk"]},
+	// Valid GPP w/ US National, Minnesota, Maryland, Indiana, Kentucky and Rhode Island MSPA.
+	"DBAGLE22w~BVVqAAEABCA.QA~BVWSSVWA.YA~YBABYA.BVVU.YA~ZBABYA.BVVV.kkk~aBABYA.BVVV.kkk~bBAA.AQAA": {
+		iabconsent.UsNationalSID:    mspaConsentFixtures[iabconsent.UsNationalSID]["BVVqAAEABCA.QA"],
+		iabconsent.UsMinnesotaSID:   mspaConsentFixtures[iabconsent.UsMinnesotaSID]["BVWSSVWA.YA"],
+		iabconsent.UsMarylandSID:    mspaConsentFixtures[iabconsent.UsMarylandSID]["YBABYA.BVVU.YA"],
+		iabconsent.UsIndianaSID:     mspaConsentFixtures[iabconsent.UsIndianaSID]["ZBABYA.BVVV.kkk"],
+		iabconsent.UsKentuckySID:    mspaConsentFixtures[iabconsent.UsKentuckySID]["aBABYA.BVVV.kkk"],
+		iabconsent.UsRhodeIslandSID: mspaConsentFixtures[iabconsent.UsRhodeIslandSID]["bBAA.AQAA"],
+	},
+	// Same sections as above, with the GPP header, whose length is a multiple of 4 characters.
+	"DBACLk7A~BVVqAAEABCA.QA~BVWSSVWA.YA~YBABYA.BVVU.YA~ZBABYA.BVVV.kkk~aBABYA.BVVV.kkk~bBAA.AQAA": {
+		iabconsent.UsNationalSID:    mspaConsentFixtures[iabconsent.UsNationalSID]["BVVqAAEABCA.QA"],
+		iabconsent.UsMinnesotaSID:   mspaConsentFixtures[iabconsent.UsMinnesotaSID]["BVWSSVWA.YA"],
+		iabconsent.UsMarylandSID:    mspaConsentFixtures[iabconsent.UsMarylandSID]["YBABYA.BVVU.YA"],
+		iabconsent.UsIndianaSID:     mspaConsentFixtures[iabconsent.UsIndianaSID]["ZBABYA.BVVV.kkk"],
+		iabconsent.UsKentuckySID:    mspaConsentFixtures[iabconsent.UsKentuckySID]["aBABYA.BVVV.kkk"],
+		iabconsent.UsRhodeIslandSID: mspaConsentFixtures[iabconsent.UsRhodeIslandSID]["bBAA.AQAA"],
+	},
+	// Production GPP w/ headerless US Maryland MSPA, Subsection of GPC False.
+	"DBABEYA~BhWg.QA": {iabconsent.UsMarylandSID: mspaConsentFixtures[iabconsent.UsMarylandSID]["BhWg.QA"]},
+	// Production GPP w/ headerless US Indiana MSPA, Sensitive Data Consents subsection.
+	"DBABUYA~BRRB.AAA": {iabconsent.UsIndianaSID: mspaConsentFixtures[iabconsent.UsIndianaSID]["BRRB.AAA"]},
+	// Production GPP w/ headerless US Kentucky MSPA, Sensitive Data Consents subsection.
+	"DBABCYA~BhSC.AAA": {iabconsent.UsKentuckySID: mspaConsentFixtures[iabconsent.UsKentuckySID]["BhSC.AAA"]},
+	// Valid GPP w/ sections with and without the section header: headerless US Maryland and Kentucky MSPA.
+	"DBACLk7A~BVVqAAEABCA.QA~BVWSSVWA.YA~BhWg.QA~ZBABYA.BVVV.kkk~BhSC.AAA~bBAA.AQAA": {
+		iabconsent.UsNationalSID:    mspaConsentFixtures[iabconsent.UsNationalSID]["BVVqAAEABCA.QA"],
+		iabconsent.UsMinnesotaSID:   mspaConsentFixtures[iabconsent.UsMinnesotaSID]["BVWSSVWA.YA"],
+		iabconsent.UsMarylandSID:    mspaConsentFixtures[iabconsent.UsMarylandSID]["BhWg.QA"],
+		iabconsent.UsIndianaSID:     mspaConsentFixtures[iabconsent.UsIndianaSID]["ZBABYA.BVVV.kkk"],
+		iabconsent.UsKentuckySID:    mspaConsentFixtures[iabconsent.UsKentuckySID]["BhSC.AAA"],
+		iabconsent.UsRhodeIslandSID: mspaConsentFixtures[iabconsent.UsRhodeIslandSID]["bBAA.AQAA"],
+	},
 }

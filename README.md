@@ -17,6 +17,15 @@ A Golang implementation of the:
   - US Colorado Multi-State Privacy Agreement
   - US Utah Multi-State Privacy Agreement
   - US Connecticut Multi-State Privacy Agreement
+  - US Florida, Montana, Oregon, Texas, Delaware, Iowa, Nebraska, New Hampshire, New Jersey, Tennessee
+  - US Minnesota (23), Maryland (24), Indiana (25), Kentucky (26), Rhode Island (27)
+    - Maryland, Indiana, Kentucky and Rhode Island use the section-header encoding
+      (`{header}.{core}[.{subsection}]`). Their single `MspaMode` field is exposed as `MspaParsedConsent.MspaMode`;
+      `MspaOptOutOptionMode` / `MspaServiceProviderMode` are not set for these sections.
+    - These sections are also accepted without the section header (`{core}[.{subsection}]`). A section header
+      starts with the Section ID (24 to 27), so a first field of 0 or 1 (the core's `MspaVersion`) identifies
+      the headerless form. Its single optional subsection is GPC for Maryland, and Sensitive Data Consents for
+      Indiana, Kentucky and Rhode Island.
 
 To install:
 ```
